@@ -1,0 +1,1185 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#fbfcf9">
+  <title>旅日記｜行程規劃</title>
+
+  <!-- 單檔版 Web App：Vue 3、Tailwind CSS、Leaflet。 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.js"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink: '#40514d',
+            fog: '#fbfcf9',
+            sage: '#a9d4c6',
+            sageDeep: '#69a494',
+            mint: '#e7f5ef',
+            sun: '#f8d98c',
+            peach: '#f7d8cd',
+            line: '#eaf0ec'
+          },
+          fontFamily: {
+            sans: ['DM Sans', 'Noto Sans TC', 'sans-serif']
+          },
+          boxShadow: {
+            card: '0 12px 30px rgba(74, 107, 98, 0.07)',
+            float: '0 18px 45px rgba(74, 107, 98, 0.11)'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    [v-cloak] { display: none; }
+    * { -webkit-tap-highlight-color: transparent; }
+    html { background: #f2f7f4; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: #40514d;
+      background:
+        radial-gradient(circle at 12% 4%, rgba(219, 244, 235, .95), transparent 32%),
+        radial-gradient(circle at 90% 10%, rgba(225, 240, 253, .86), transparent 30%),
+        radial-gradient(circle at 92% 86%, rgba(248, 217, 140, .18), transparent 28%),
+        #f2f7f4;
+    }
+    button, input, select, textarea { font: inherit; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 3px solid rgba(105, 164, 148, .25);
+      outline-offset: 2px;
+    }
+    .app-shell {
+      width: min(100%, 440px);
+      min-height: 100vh;
+      margin-inline: auto;
+      background: #fbfcf9;
+      position: relative;
+      overflow-x: hidden;
+    }
+    @media (min-width: 600px) {
+      body { padding: 24px 0; }
+      .app-shell {
+        min-height: calc(100vh - 48px);
+        max-height: calc(100vh - 48px);
+        overflow-y: auto;
+        border-radius: 34px;
+        box-shadow: 0 28px 80px rgba(74, 107, 98, .12);
+        border: 1px solid rgba(255,255,255,.85);
+      }
+    }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { scrollbar-width: none; }
+    .glass {
+      background: rgba(255,255,255,.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .timeline-line::before {
+      content: "";
+      position: absolute;
+      left: 18px;
+      top: 38px;
+      bottom: -18px;
+      width: 1.5px;
+      background: #dcece6;
+    }
+    .timeline-line:last-child::before { display: none; }
+    .leaflet-container { font-family: 'DM Sans', 'Noto Sans TC', sans-serif; }
+    .leaflet-control-attribution { font-size: 9px; }
+    .custom-pin {
+      width: 34px !important;
+      height: 34px !important;
+      border: 3px solid #fff;
+      border-radius: 50% 50% 50% 8px;
+      background: #69a494;
+      color: white;
+      box-shadow: 0 6px 14px rgba(74, 107, 98, .20);
+      display: grid !important;
+      place-items: center;
+      transform: rotate(-45deg);
+      font: 700 12px/1 'DM Sans', sans-serif;
+    }
+    .custom-pin span { transform: rotate(45deg); }
+    .modal-enter-active, .modal-leave-active { transition: opacity .2s ease; }
+    .modal-enter-active .modal-card, .modal-leave-active .modal-card { transition: transform .25s ease; }
+    .modal-enter-from, .modal-leave-to { opacity: 0; }
+    .modal-enter-from .modal-card, .modal-leave-to .modal-card { transform: translateY(22px); }
+    .tab-fade-enter-active, .tab-fade-leave-active { transition: opacity .16s ease, transform .16s ease; }
+    .tab-fade-enter-from, .tab-fade-leave-to { opacity: 0; transform: translateY(5px); }
+    .safe-bottom { padding-bottom: max(104px, calc(88px + env(safe-area-inset-bottom))); }
+  </style>
+</head>
+
+<body>
+  <div id="app" v-cloak class="app-shell">
+    <main class="safe-bottom">
+      <!-- App header -->
+      <header class="px-5 pt-5 pb-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-bold tracking-[.18em] text-sageDeep uppercase">My Travel Journal</p>
+            <h1 class="mt-1 text-[26px] leading-tight font-bold tracking-[-.04em]">{{ trip.title }}</h1>
+          </div>
+          <button @click="openTripSettings" class="w-11 h-11 rounded-2xl bg-white shadow-card grid place-items-center text-sageDeep" aria-label="編輯旅程設定">
+            <i data-lucide="settings-2" class="w-[19px] h-[19px]"></i>
+          </button>
+        </div>
+
+        <div class="mt-4 rounded-[24px] bg-gradient-to-br from-[#dff3ec] via-[#edf8f4] to-[#e8f2fb] text-ink p-4 shadow-float border border-white overflow-hidden relative">
+          <div class="absolute -right-8 -top-10 w-32 h-32 rounded-full bg-white opacity-55"></div>
+          <div class="absolute right-12 bottom-[-42px] w-24 h-24 rounded-full bg-sun opacity-25"></div>
+          <div class="relative flex justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-1.5 text-ink/55 text-xs">
+                <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                <span>{{ trip.city }}</span>
+              </div>
+              <p class="mt-2 text-lg font-semibold">{{ formatDateRange(trip.startDate, trip.endDate) }}</p>
+              <p class="mt-1 text-xs text-ink/45">{{ tripDays.length }} 天 · {{ totalPlans }} 個行程</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-[10px] tracking-wider text-ink/45">預算使用</p>
+              <p class="mt-1 font-semibold">{{ money(totalSpentTwd) }}</p>
+              <div class="mt-2 w-20 h-1.5 rounded-full bg-white/75 overflow-hidden">
+                <div class="h-full rounded-full bg-sageDeep transition-all" :style="{ width: budgetPercent + '%' }"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <transition name="tab-fade" mode="out-in">
+        <!-- Itinerary -->
+        <section v-if="activeTab === 'schedule'" key="schedule">
+          <div class="px-5 mt-2">
+            <div class="flex gap-2.5 overflow-x-auto hide-scrollbar pb-2 -mx-5 px-5">
+              <button
+                v-for="(day, index) in tripDays"
+                :key="day.date"
+                @click="selectedDate = day.date"
+                class="min-w-[66px] rounded-[20px] py-3 px-3 text-center transition-all border"
+                :class="selectedDate === day.date ? 'bg-sageDeep text-white border-sageDeep shadow-card' : 'bg-white text-ink border-line'"
+              >
+                <span class="block text-[10px] font-semibold opacity-65">DAY {{ index + 1 }}</span>
+                <span class="block mt-1 text-lg font-bold leading-none">{{ day.day }}</span>
+                <span class="block mt-1 text-[11px] opacity-70">{{ day.weekday }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="px-5 mt-3">
+            <div class="rounded-[24px] p-4 bg-gradient-to-br from-mint to-white border border-white shadow-card">
+              <div class="flex items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                  <div class="w-12 h-12 rounded-2xl bg-white/85 grid place-items-center text-2xl">{{ weatherForSelected.icon }}</div>
+                  <div>
+                    <p class="text-xs text-ink/55">行前天氣 · {{ shortDate(selectedDate) }}</p>
+                    <p class="mt-0.5 text-base font-bold">{{ weatherForSelected.label }}</p>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <p class="text-xl font-bold">{{ weatherForSelected.temp }}</p>
+                  <button @click="fetchWeather" class="mt-1 text-[10px] font-semibold text-sageDeep flex items-center gap-1" :disabled="weatherLoading">
+                    <i data-lucide="refresh-cw" class="w-3 h-3" :class="{ 'animate-spin': weatherLoading }"></i>
+                    {{ weatherLoading ? '更新中' : '更新天氣' }}
+                  </button>
+                </div>
+              </div>
+              <p v-if="weatherMessage" class="mt-2 text-[10px] leading-relaxed text-ink/50">{{ weatherMessage }}</p>
+            </div>
+          </div>
+
+          <div class="px-5 mt-6 flex items-center justify-between">
+            <div>
+              <p class="text-xs text-ink/45">{{ selectedDayName }}</p>
+              <h2 class="text-xl font-bold tracking-[-.03em]">今天的行程</h2>
+            </div>
+            <button @click="openPlanForm()" class="h-10 px-4 rounded-2xl bg-sageDeep text-white text-xs font-semibold flex items-center gap-1.5 shadow-card">
+              <i data-lucide="plus" class="w-4 h-4"></i>新增
+            </button>
+          </div>
+
+          <div v-if="selectedPlans.length" class="px-5 mt-4 space-y-3">
+            <article v-for="(plan, index) in selectedPlans" :key="plan.id" class="timeline-line relative pl-12">
+              <div class="absolute left-0 top-0 w-9 h-9 rounded-[14px] grid place-items-center text-sm border-4 border-fog z-10" :class="categoryStyle(plan.category).bg">
+                {{ categoryStyle(plan.category).icon }}
+              </div>
+              <div class="bg-white rounded-[22px] p-4 shadow-card border border-white">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-bold text-sageDeep">{{ plan.time }}</span>
+                      <span class="text-[10px] rounded-full px-2 py-0.5" :class="categoryStyle(plan.category).pill">{{ plan.category }}</span>
+                    </div>
+                    <h3 class="mt-1.5 font-bold text-[15px] leading-snug">{{ plan.title }}</h3>
+                    <p class="mt-1 text-xs text-ink/50 flex items-start gap-1.5">
+                      <i data-lucide="map-pin" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i>
+                      <span>{{ plan.place || '尚未填寫地點' }}</span>
+                    </p>
+                  </div>
+                  <button @click="openPlanForm(plan)" class="w-8 h-8 rounded-xl bg-fog grid place-items-center text-ink/45 shrink-0" aria-label="編輯行程">
+                    <i data-lucide="more-horizontal" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <p v-if="plan.note" class="mt-3 text-xs leading-relaxed text-ink/60 bg-fog rounded-xl px-3 py-2">{{ plan.note }}</p>
+                <div class="mt-3 pt-3 border-t border-line flex items-center justify-between gap-2">
+                  <span class="text-[10px] text-ink/45 flex items-center gap-1">
+                    <i :data-lucide="transportIcon(plan.transport)" class="w-3.5 h-3.5"></i>
+                    {{ transportLabel(plan.transport) }} · {{ estimateToPlan(plan, index) }}
+                  </span>
+                  <button @click="openNavigation(plan, index)" class="text-[11px] font-bold text-sageDeep flex items-center gap-1">
+                    Google Maps <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div v-else class="mx-5 mt-4 rounded-[24px] border border-dashed border-sage/35 p-8 text-center bg-white/60">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-mint grid place-items-center text-sageDeep">
+              <i data-lucide="calendar-plus" class="w-5 h-5"></i>
+            </div>
+            <p class="mt-3 font-semibold text-sm">這天還沒有行程</p>
+            <p class="mt-1 text-xs text-ink/45">新增景點、餐廳或交通安排吧</p>
+          </div>
+        </section>
+
+        <!-- Map -->
+        <section v-else-if="activeTab === 'map'" key="map" class="px-5 mt-2">
+          <div class="flex items-end justify-between gap-3 mb-3">
+            <div>
+              <p class="text-xs text-ink/45">TRIP MAP</p>
+              <h2 class="text-xl font-bold tracking-[-.03em]">行程地圖</h2>
+            </div>
+            <button @click="geocodeMissingPlans" class="h-9 px-3 rounded-xl bg-white border border-line text-[11px] font-semibold flex items-center gap-1.5" :disabled="geocoding">
+              <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>{{ geocoding ? '定位中' : '更新圖釘' }}
+            </button>
+          </div>
+
+          <div class="rounded-[26px] overflow-hidden shadow-card border-4 border-white bg-mint">
+            <div id="trip-map" class="h-[360px] w-full"></div>
+          </div>
+          <p class="mt-2 text-[10px] text-ink/40 px-1">地圖採用 OpenStreetMap；導航會開啟 Google Maps 顯示即時路況。</p>
+
+          <div class="mt-5 flex items-center justify-between">
+            <h3 class="font-bold">已加入的地點</h3>
+            <span class="text-[11px] text-ink/45">{{ mappedPlans.length }} 個圖釘</span>
+          </div>
+          <div class="mt-3 space-y-2.5">
+            <button
+              v-for="(plan, index) in mappedPlans"
+              :key="plan.id"
+              @click="focusMarker(plan)"
+              class="w-full bg-white rounded-[18px] p-3.5 flex items-center gap-3 text-left shadow-card"
+            >
+              <div class="w-10 h-10 rounded-2xl bg-mint grid place-items-center text-sm font-bold text-sageDeep shrink-0">{{ index + 1 }}</div>
+              <div class="min-w-0 flex-1">
+                <p class="font-semibold text-sm truncate">{{ plan.title }}</p>
+                <p class="mt-0.5 text-[11px] text-ink/45 truncate">{{ plan.place }}</p>
+              </div>
+              <i data-lucide="chevron-right" class="w-4 h-4 text-ink/25"></i>
+            </button>
+          </div>
+        </section>
+
+        <!-- Expense -->
+        <section v-else-if="activeTab === 'expense'" key="expense" class="px-5 mt-2">
+          <div class="flex items-end justify-between gap-3">
+            <div>
+              <p class="text-xs text-ink/45">TRAVEL WALLET</p>
+              <h2 class="text-xl font-bold tracking-[-.03em]">旅行記帳</h2>
+            </div>
+            <button @click="openExpenseForm()" class="h-10 px-4 rounded-2xl bg-sageDeep text-white text-xs font-semibold flex items-center gap-1.5 shadow-card">
+              <i data-lucide="plus" class="w-4 h-4"></i>記一筆
+            </button>
+          </div>
+
+          <div class="mt-4 grid grid-cols-2 gap-3">
+            <div class="rounded-[22px] bg-gradient-to-br from-[#dff3ec] to-[#e8f2fb] text-ink p-4 shadow-card border border-white">
+              <p class="text-[10px] text-ink/45">總支出（換算台幣）</p>
+              <p class="mt-2 text-xl font-bold">{{ money(totalSpentTwd) }}</p>
+              <p class="mt-1 text-[10px] text-ink/40">共 {{ expenses.length }} 筆</p>
+            </div>
+            <div class="rounded-[22px] bg-white p-4 shadow-card">
+              <p class="text-[10px] text-ink/45">剩餘預算</p>
+              <p class="mt-2 text-xl font-bold" :class="remainingBudget < 0 ? 'text-red-500' : 'text-ink'">{{ money(remainingBudget) }}</p>
+              <p class="mt-1 text-[10px] text-ink/40">預算 {{ money(trip.budget) }}</p>
+            </div>
+          </div>
+
+          <div class="mt-3 bg-white rounded-[24px] p-4 shadow-card">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="font-bold text-sm">支出分類</p>
+                <p class="text-[10px] text-ink/40 mt-0.5">點選記錄可修改</p>
+              </div>
+              <div class="w-14 h-14 rounded-full grid place-items-center" :style="{ background: expenseDonut }">
+                <div class="w-8 h-8 rounded-full bg-white grid place-items-center text-[9px] font-bold">{{ Math.round(budgetPercent) }}%</div>
+              </div>
+            </div>
+            <div class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2">
+              <div v-for="row in categoryTotals" :key="row.name" class="flex items-center justify-between gap-2 text-[11px]">
+                <span class="flex items-center gap-1.5 min-w-0"><span class="w-2 h-2 rounded-full" :style="{ background: row.color }"></span><span class="truncate">{{ row.name }}</span></span>
+                <span class="font-semibold">{{ money(row.total) }}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-5 flex items-center justify-between">
+            <h3 class="font-bold">支出紀錄</h3>
+            <select v-model="expenseFilter" class="bg-transparent text-[11px] font-semibold text-sageDeep">
+              <option value="all">全部分類</option>
+              <option v-for="category in expenseCategories" :key="category" :value="category">{{ category }}</option>
+            </select>
+          </div>
+          <div v-if="filteredExpenses.length" class="mt-3 space-y-2.5">
+            <button
+              v-for="expense in filteredExpenses"
+              :key="expense.id"
+              @click="openExpenseForm(expense)"
+              class="w-full bg-white rounded-[19px] p-3.5 flex items-center gap-3 text-left shadow-card"
+            >
+              <div class="w-10 h-10 rounded-2xl grid place-items-center text-base shrink-0" :class="categoryStyle(expense.category).bg">{{ categoryStyle(expense.category).icon }}</div>
+              <div class="min-w-0 flex-1">
+                <p class="font-semibold text-sm truncate">{{ expense.title }}</p>
+                <p class="mt-0.5 text-[10px] text-ink/40">{{ shortDate(expense.date) }} · {{ paymentLabel(expense.payment) }}</p>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="font-bold text-sm">{{ currencySymbol(expense.currency) }}{{ formatNumber(expense.amount) }}</p>
+                <p v-if="expense.currency !== 'TWD'" class="text-[9px] text-ink/35">≈ {{ money(expense.amount * expense.rate) }}</p>
+              </div>
+            </button>
+          </div>
+          <div v-else class="mt-3 rounded-[22px] border border-dashed border-sage/30 p-7 text-center text-xs text-ink/40">還沒有符合條件的支出</div>
+        </section>
+
+        <!-- Thai pocket class -->
+        <section v-else key="thai" class="px-5 mt-2">
+          <div class="flex items-end justify-between gap-3">
+            <div>
+              <p class="text-xs text-ink/45">THAI POCKET CLASS</p>
+              <h2 class="text-xl font-bold tracking-[-.03em]">泰文小教室</h2>
+            </div>
+            <div class="text-right">
+              <p class="text-[10px] text-ink/40">已學會</p>
+              <p class="text-sm font-bold text-sageDeep">{{ learnedPhrases.length }} / {{ thaiPhrases.length }}</p>
+            </div>
+          </div>
+
+          <div class="mt-4 rounded-[24px] bg-gradient-to-br from-[#fff5dc] via-white to-[#e8f5ef] p-4 shadow-card border border-white overflow-hidden relative">
+            <div class="absolute -right-5 -top-8 text-[72px] opacity-[.08] font-bold">กข</div>
+            <div class="relative flex gap-3">
+              <div class="w-11 h-11 rounded-2xl bg-white grid place-items-center text-xl shrink-0">💬</div>
+              <div>
+                <p class="text-sm font-bold">女生的禮貌語尾</p>
+                <p class="mt-1 text-[11px] leading-relaxed text-ink/55">一般句尾用 <b>ค่ะ</b>（kha），問句用 <b>คะ</b>（kha）。加在句尾，說話會更自然有禮貌。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 flex gap-2 overflow-x-auto hide-scrollbar pb-1">
+            <button
+              v-for="category in thaiCategories"
+              :key="category"
+              @click="thaiFilter = category"
+              class="shrink-0 rounded-full px-3.5 py-2 text-[11px] font-semibold border transition"
+              :class="thaiFilter === category ? 'bg-sageDeep border-sageDeep text-white' : 'bg-white border-line text-ink/60'"
+            >{{ category }}</button>
+          </div>
+
+          <div class="mt-3 space-y-3">
+            <article v-for="phrase in filteredThaiPhrases" :key="phrase.id" class="bg-white rounded-[22px] p-4 shadow-card border border-white">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <span class="inline-flex rounded-full bg-mint px-2 py-1 text-[9px] font-bold text-sageDeep">{{ phrase.category }}</span>
+                  <p lang="th" class="mt-2 text-[21px] leading-snug font-bold tracking-wide text-ink">{{ phrase.thai }}</p>
+                  <p class="mt-1 text-sm font-semibold">{{ phrase.chinese }}</p>
+                  <p class="mt-1 text-[11px] text-ink/42">{{ phrase.pronunciation }}</p>
+                </div>
+                <button @click="speakThai(phrase)" class="w-11 h-11 rounded-2xl bg-[#edf7ff] text-[#6e9fc2] grid place-items-center shrink-0" :aria-label="'朗讀：' + phrase.chinese">
+                  <i data-lucide="volume-2" class="w-[18px] h-[18px]"></i>
+                </button>
+              </div>
+              <div class="mt-3 pt-3 border-t border-line flex items-center justify-between">
+                <p class="text-[10px] text-ink/38">{{ phrase.tip }}</p>
+                <button @click="toggleLearned(phrase.id)" class="text-[10px] font-bold flex items-center gap-1.5" :class="isLearned(phrase.id) ? 'text-sageDeep' : 'text-ink/35'">
+                  <i :data-lucide="isLearned(phrase.id) ? 'circle-check-big' : 'circle'" class="w-4 h-4"></i>
+                  {{ isLearned(phrase.id) ? '已學會' : '標記學會' }}
+                </button>
+              </div>
+            </article>
+          </div>
+
+          <div class="mt-6 rounded-[24px] bg-gradient-to-br from-[#e8f2fb] to-white p-4 shadow-card border border-white">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-[10px] font-bold tracking-widest text-[#6e9fc2]">MINI QUIZ</p>
+                <h3 class="mt-1 font-bold">這句泰文是什麼意思？</h3>
+              </div>
+              <button @click="nextQuiz" class="w-9 h-9 rounded-xl bg-white text-ink/45 grid place-items-center" aria-label="換下一題">
+                <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <p lang="th" class="mt-4 text-xl font-bold">{{ quizPhrase.thai }}</p>
+            <p class="mt-1 text-[10px] text-ink/40">{{ quizPhrase.pronunciation }}</p>
+            <div class="mt-4 grid gap-2">
+              <button
+                v-for="option in quizOptions"
+                :key="option"
+                @click="answerQuiz(option)"
+                class="w-full min-h-11 rounded-2xl border px-4 py-2.5 text-left text-xs font-semibold transition"
+                :class="quizOptionClass(option)"
+              >{{ option }}</button>
+            </div>
+            <p v-if="quizAnswered" class="mt-3 text-[11px] font-semibold" :class="quizSelected === quizPhrase.chinese ? 'text-sageDeep' : 'text-[#c66f5c]'">
+              {{ quizSelected === quizPhrase.chinese ? '答對了！เก่งมาก（很棒）' : '答案是：' + quizPhrase.chinese }}
+            </p>
+          </div>
+        </section>
+      </transition>
+    </main>
+
+    <!-- Bottom navigation -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[440px] glass border-t border-white/80 z-[500]" :style="{ paddingBottom: 'env(safe-area-inset-bottom)' }" aria-label="主要功能">
+      <div class="h-[78px] px-5 flex items-center justify-between">
+        <button v-for="tab in tabs" :key="tab.value" @click="switchTab(tab.value)" class="relative w-[72px] h-14 rounded-[19px] flex flex-col items-center justify-center gap-1 transition-all" :class="activeTab === tab.value ? 'text-sageDeep bg-mint/70' : 'text-ink/35'">
+          <i :data-lucide="tab.icon" class="w-[20px] h-[20px]"></i>
+          <span class="text-[10px] font-semibold">{{ tab.label }}</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Plan modal -->
+    <transition name="modal">
+      <div v-if="modal === 'plan'" class="fixed inset-0 z-[1000] bg-ink/35 flex items-end justify-center" @click.self="closeModal">
+        <div class="modal-card w-full max-w-[440px] max-h-[90vh] overflow-y-auto rounded-t-[30px] bg-fog p-5 pb-8 shadow-float" role="dialog" aria-modal="true" aria-label="編輯行程">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xl font-bold">{{ planForm.id ? '編輯行程' : '新增行程' }}</h2>
+            <button @click="closeModal" class="w-9 h-9 rounded-xl bg-white grid place-items-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <form @submit.prevent="savePlan" class="mt-5 space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+              <label class="text-xs font-semibold">日期
+                <select v-model="planForm.date" class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+                  <option v-for="day in tripDays" :key="day.date" :value="day.date">{{ shortDate(day.date) }}</option>
+                </select>
+              </label>
+              <label class="text-xs font-semibold">時間
+                <input v-model="planForm.time" type="time" required class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+              </label>
+            </div>
+            <label class="block text-xs font-semibold">行程名稱
+              <input v-model.trim="planForm.title" type="text" required placeholder="例如：水門市場換錢" class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-4 font-normal">
+            </label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="text-xs font-semibold">分類
+                <select v-model="planForm.category" class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+                  <option v-for="category in planCategories" :key="category">{{ category }}</option>
+                </select>
+              </label>
+              <label class="text-xs font-semibold">前往方式
+                <select v-model="planForm.transport" class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+                  <option value="transit">大眾運輸</option>
+                  <option value="drive">汽車 / 計程車</option>
+                  <option value="walk">步行</option>
+                </select>
+              </label>
+            </div>
+            <label class="block text-xs font-semibold">地點或地址
+              <input v-model.trim="planForm.place" type="text" placeholder="可輸入店名、景點或完整地址" class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-4 font-normal">
+            </label>
+            <label class="block text-xs font-semibold">備註
+              <textarea v-model.trim="planForm.note" rows="3" placeholder="營業時間、訂位資訊、想吃的品項…" class="mt-1.5 w-full rounded-2xl bg-white border border-line px-4 py-3 font-normal resize-none"></textarea>
+            </label>
+            <p class="text-[10px] text-ink/40 leading-relaxed">儲存後可到「地圖」按更新圖釘，自動搜尋地點座標。</p>
+            <div class="flex gap-3 pt-1">
+              <button v-if="planForm.id" type="button" @click="deletePlan" class="h-12 w-12 rounded-2xl border border-red-200 text-red-500 grid place-items-center"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+              <button type="submit" class="h-12 flex-1 rounded-2xl bg-sageDeep text-white font-semibold">儲存行程</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </transition>
+
+    <!-- Expense modal -->
+    <transition name="modal">
+      <div v-if="modal === 'expense'" class="fixed inset-0 z-[1000] bg-ink/35 flex items-end justify-center" @click.self="closeModal">
+        <div class="modal-card w-full max-w-[440px] max-h-[90vh] overflow-y-auto rounded-t-[30px] bg-fog p-5 pb-8 shadow-float" role="dialog" aria-modal="true" aria-label="編輯支出">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xl font-bold">{{ expenseForm.id ? '編輯支出' : '新增支出' }}</h2>
+            <button @click="closeModal" class="w-9 h-9 rounded-xl bg-white grid place-items-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <form @submit.prevent="saveExpense" class="mt-5 space-y-4">
+            <label class="block text-xs font-semibold">支出項目
+              <input v-model.trim="expenseForm.title" type="text" required placeholder="例如：Grab 車資" class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-4 font-normal">
+            </label>
+            <div class="grid grid-cols-[1fr_100px] gap-3">
+              <label class="text-xs font-semibold">金額
+                <input v-model.number="expenseForm.amount" type="number" min="0" step="0.01" required class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-4 font-normal">
+              </label>
+              <label class="text-xs font-semibold">幣別
+                <select v-model="expenseForm.currency" @change="setDefaultRate" class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+                  <option v-for="currency in currencies" :key="currency">{{ currency }}</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="text-xs font-semibold">分類
+                <select v-model="expenseForm.category" class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+                  <option v-for="category in expenseCategories" :key="category">{{ category }}</option>
+                </select>
+              </label>
+              <label class="text-xs font-semibold">付款方式
+                <select v-model="expenseForm.payment" class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+                  <option value="cash">現金</option>
+                  <option value="credit">信用卡</option>
+                  <option value="mobile">行動支付</option>
+                  <option value="debit">簽帳卡</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="text-xs font-semibold">日期
+                <input v-model="expenseForm.date" type="date" required class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+              </label>
+              <label class="text-xs font-semibold">換算台幣匯率
+                <input v-model.number="expenseForm.rate" type="number" min="0" step="0.0001" required class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+              </label>
+            </div>
+            <p class="text-[10px] text-ink/40">1 {{ expenseForm.currency }} = {{ expenseForm.rate }} TWD，請依刷卡或換匯匯率自行更新。</p>
+            <div class="flex gap-3 pt-1">
+              <button v-if="expenseForm.id" type="button" @click="deleteExpense" class="h-12 w-12 rounded-2xl border border-red-200 text-red-500 grid place-items-center"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+              <button type="submit" class="h-12 flex-1 rounded-2xl bg-sageDeep text-white font-semibold">儲存支出</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </transition>
+
+    <!-- Trip settings modal -->
+    <transition name="modal">
+      <div v-if="modal === 'trip'" class="fixed inset-0 z-[1000] bg-ink/35 flex items-end justify-center" @click.self="closeModal">
+        <div class="modal-card w-full max-w-[440px] max-h-[92vh] overflow-y-auto rounded-t-[30px] bg-fog p-5 pb-8 shadow-float" role="dialog" aria-modal="true" aria-label="旅程設定">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-[10px] tracking-widest text-sageDeep font-bold">TRIP SETTINGS</p>
+              <h2 class="text-xl font-bold">旅程設定</h2>
+            </div>
+            <button @click="closeModal" class="w-9 h-9 rounded-xl bg-white grid place-items-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <form @submit.prevent="saveTrip" class="mt-5 space-y-4">
+            <label class="block text-xs font-semibold">旅程名稱
+              <input v-model.trim="tripForm.title" type="text" required class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-4 font-normal">
+            </label>
+            <label class="block text-xs font-semibold">目的地城市
+              <input v-model.trim="tripForm.city" type="text" required placeholder="例如：Bangkok 或 曼谷" class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-4 font-normal">
+            </label>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="text-xs font-semibold">出發日
+                <input v-model="tripForm.startDate" type="date" required class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+              </label>
+              <label class="text-xs font-semibold">回程日
+                <input v-model="tripForm.endDate" type="date" required class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-3 font-normal">
+              </label>
+            </div>
+            <label class="block text-xs font-semibold">旅行總預算（TWD）
+              <input v-model.number="tripForm.budget" type="number" min="0" required class="mt-1.5 w-full h-12 rounded-2xl bg-white border border-line px-4 font-normal">
+            </label>
+
+            <div class="rounded-[20px] bg-white p-4 border border-line">
+              <p class="text-xs font-bold">資料備份</p>
+              <p class="mt-1 text-[10px] leading-relaxed text-ink/45">資料只存在這台裝置的瀏覽器。換電腦前可先匯出 JSON，再到新裝置匯入。</p>
+              <div class="mt-3 flex gap-2">
+                <button type="button" @click="exportData" class="flex-1 h-10 rounded-xl bg-mint text-sageDeep text-[11px] font-bold flex items-center justify-center gap-1.5">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>匯出備份
+                </button>
+                <label class="flex-1 h-10 rounded-xl bg-fog border border-line text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer">
+                  <i data-lucide="upload" class="w-3.5 h-3.5"></i>匯入備份
+                  <input type="file" accept=".json,application/json" class="hidden" @change="importData">
+                </label>
+              </div>
+            </div>
+
+            <button type="submit" class="h-12 w-full rounded-2xl bg-sageDeep text-white font-semibold">套用設定</button>
+          </form>
+        </div>
+      </div>
+    </transition>
+
+    <!-- Toast -->
+    <transition name="modal">
+      <div v-if="toast" class="fixed z-[1200] left-1/2 -translate-x-1/2 bottom-24 max-w-[380px] w-[calc(100%-40px)] rounded-2xl bg-sageDeep text-white text-xs font-semibold px-4 py-3 shadow-float text-center">
+        {{ toast }}
+      </div>
+    </transition>
+  </div>
+
+  <script>
+    const { createApp, ref, computed, watch, nextTick, onMounted } = Vue;
+
+    createApp({
+      setup() {
+        const STORAGE_KEY = 'travel-journal-v1';
+        const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        const today = () => new Date().toISOString().slice(0, 10);
+
+        const defaultState = {
+          trip: {
+            title: '曼谷散步計畫',
+            city: 'Bangkok',
+            startDate: '2026-09-18',
+            endDate: '2026-09-21',
+            budget: 50000
+          },
+          plans: [
+            { id: 'p1', date: '2026-09-18', time: '17:30', title: '抵達曼谷・前往飯店', category: '交通', place: 'Suvarnabhumi Airport', note: '領完行李後叫 Grab，先到飯店放行李。', transport: 'drive', lat: 13.6900, lng: 100.7501 },
+            { id: 'p2', date: '2026-09-18', time: '20:00', title: '飯店附近晚餐與按摩', category: '放鬆', place: 'Sathon, Bangkok', note: '第一天不要排太滿，吃完早點休息。', transport: 'drive', lat: 13.7188, lng: 100.5228 },
+            { id: 'p3', date: '2026-09-19', time: '10:00', title: '水門市場・SuperRich 換錢', category: '購物', place: 'Pratunam Market', note: '記得帶護照與整齊無破損的鈔票。', transport: 'transit', lat: 13.7508, lng: 100.5398 },
+            { id: 'p4', date: '2026-09-19', time: '14:00', title: '吉祥天女還願', category: '景點', place: 'Lakshmi Shrine, Gaysorn Village', note: '準備供品，避開正午最熱時段。', transport: 'walk', lat: 13.7445, lng: 100.5404 },
+            { id: 'p5', date: '2026-09-19', time: '18:00', title: '朱拉牛奶小子', category: '美食', place: 'Banthat Thong Road', note: '晚餐後吃甜點，熱門時段可能要排隊。', transport: 'drive', lat: 13.7404, lng: 100.5220 },
+            { id: 'p6', date: '2026-09-20', time: '09:30', title: '暹羅古城一日散步', category: '景點', place: 'Ancient City Bangkok', note: '園區很大，可租腳踏車或搭園區車。', transport: 'drive', lat: 13.5393, lng: 100.6239 }
+          ],
+          expenses: [
+            { id: 'e1', title: '機票（兩人）', amount: 18500, currency: 'TWD', rate: 1, category: '交通', payment: 'credit', date: '2026-07-20' },
+            { id: 'e2', title: '住宿', amount: 14000, currency: 'TWD', rate: 1, category: '住宿', payment: 'credit', date: '2026-07-20' },
+            { id: 'e3', title: '機場 Grab', amount: 520, currency: 'THB', rate: 0.92, category: '交通', payment: 'cash', date: '2026-09-18' }
+          ],
+          learnedPhrases: []
+        };
+
+        const loadState = () => {
+          try {
+            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+            return saved && saved.trip ? saved : defaultState;
+          } catch (error) {
+            return defaultState;
+          }
+        };
+
+        const initial = loadState();
+        const trip = ref(initial.trip);
+        const plans = ref(initial.plans || []);
+        const expenses = ref(initial.expenses || []);
+        const learnedPhrases = ref(initial.learnedPhrases || []);
+        const activeTab = ref('schedule');
+        const selectedDate = ref(trip.value.startDate);
+        const modal = ref('');
+        const toast = ref('');
+        const weather = ref({});
+        const weatherLoading = ref(false);
+        const weatherMessage = ref('旅程日期超過預報範圍時，會在出發前約 16 天顯示即時天氣。');
+        const expenseFilter = ref('all');
+        const thaiFilter = ref('全部');
+        const geocoding = ref(false);
+        let toastTimer;
+        let map;
+        let markerLayer;
+        const markerIndex = new Map();
+
+        const tabs = [
+          { value: 'schedule', label: '行程', icon: 'calendar-days' },
+          { value: 'map', label: '地圖', icon: 'map' },
+          { value: 'expense', label: '記帳', icon: 'wallet-cards' },
+          { value: 'thai', label: '泰語', icon: 'languages' }
+        ];
+        const planCategories = ['景點', '美食', '購物', '交通', '住宿', '放鬆', '其他'];
+        const expenseCategories = ['交通', '住宿', '美食', '購物', '景點', '其他'];
+        const currencies = ['TWD', 'THB', 'JPY', 'KRW', 'USD'];
+        const exchangeDefaults = { TWD: 1, THB: 0.92, JPY: 0.22, KRW: 0.024, USD: 31.8 };
+        const thaiCategories = ['全部', '問候', '餐廳', '購物', '交通', '實用'];
+        const thaiPhrases = [
+          { id: 'hello', category: '問候', thai: 'สวัสดีค่ะ', chinese: '你好', pronunciation: 'sa-wat-dee kha｜撒哇滴咖', tip: '見面與道別都可以使用' },
+          { id: 'thanks', category: '問候', thai: 'ขอบคุณค่ะ', chinese: '謝謝', pronunciation: 'khop-khun kha｜口坤咖', tip: '接受服務後最常用' },
+          { id: 'sorry', category: '問候', thai: 'ขอโทษค่ะ', chinese: '不好意思／對不起', pronunciation: 'kho-thot kha｜摳透咖', tip: '借過、道歉都適用' },
+          { id: 'no-worry', category: '問候', thai: 'ไม่เป็นไรค่ะ', chinese: '沒關係', pronunciation: 'mai-pen-rai kha｜麥邊萊咖', tip: '也有「不用了」的語感' },
+          { id: 'not-spicy', category: '餐廳', thai: 'ไม่เผ็ดนะคะ', chinese: '請不要辣', pronunciation: 'mai-phet na-kha｜麥配拿咖', tip: '若完全不能吃辣，可以再比手勢強調' },
+          { id: 'delicious', category: '餐廳', thai: 'อร่อยมากค่ะ', chinese: '非常好吃', pronunciation: 'a-roi mak kha｜阿萊罵咖', tip: '稱讚料理很好用' },
+          { id: 'menu', category: '餐廳', thai: 'ขอเมนูหน่อยค่ะ', chinese: '請給我菜單', pronunciation: 'kho menu noi kha｜摳咩努諾一咖', tip: 'ขอ…หน่อย 是「請給我…」' },
+          { id: 'bill', category: '餐廳', thai: 'เช็กบิลด้วยค่ะ', chinese: '請幫我結帳', pronunciation: 'check-bin duai kha｜切冰堆咖', tip: '餐廳買單時使用' },
+          { id: 'how-much', category: '購物', thai: 'ราคาเท่าไหร่คะ', chinese: '多少錢？', pronunciation: 'ra-kha thao-rai kha｜拉咖套萊咖', tip: '問句結尾使用 คะ' },
+          { id: 'discount', category: '購物', thai: 'ลดได้ไหมคะ', chinese: '可以便宜一點嗎？', pronunciation: 'lot-dai-mai kha｜落代麥咖', tip: '市場可用，百貨公司較少議價' },
+          { id: 'take-this', category: '購物', thai: 'เอาอันนี้ค่ะ', chinese: '我要這個', pronunciation: 'ao an-nee kha｜凹安尼咖', tip: '搭配指著商品最實用' },
+          { id: 'no-bag', category: '購物', thai: 'ไม่เอาถุงค่ะ', chinese: '不用袋子', pronunciation: 'mai-ao thung kha｜麥凹桶咖', tip: '自備購物袋時使用' },
+          { id: 'go-here', category: '交通', thai: 'ไปที่นี่ค่ะ', chinese: '請去這裡', pronunciation: 'pai thi-nee kha｜掰替尼咖', tip: '搭配手機地圖給司機看' },
+          { id: 'stop-here', category: '交通', thai: 'จอดตรงนี้ค่ะ', chinese: '請停在這裡', pronunciation: 'jot trong-nee kha｜揪東尼咖', tip: '計程車或 Grab 下車前使用' },
+          { id: 'how-long', category: '交通', thai: 'ใช้เวลาเท่าไหร่คะ', chinese: '需要多久？', pronunciation: 'chai we-la thao-rai kha｜菜威拉套萊咖', tip: '詢問車程或等待時間' },
+          { id: 'toilet', category: '實用', thai: 'ห้องน้ำอยู่ที่ไหนคะ', chinese: '洗手間在哪裡？', pronunciation: 'hong-nam yu thi-nai kha｜洪南優替奶咖', tip: 'ห้องน้ำ 是洗手間' },
+          { id: 'slowly', category: '實用', thai: 'พูดช้าๆ หน่อยค่ะ', chinese: '請說慢一點', pronunciation: 'phut cha-cha noi kha｜噗擦擦諾一咖', tip: '聽不懂時很實用' },
+          { id: 'help', category: '實用', thai: 'ช่วยด้วยค่ะ', chinese: '請幫幫我', pronunciation: 'chuai-duai kha｜吹堆咖', tip: '需要協助或緊急時使用' }
+        ];
+
+        const planForm = ref({});
+        const expenseForm = ref({});
+        const tripForm = ref({});
+        const quizPhrase = ref(thaiPhrases[0]);
+        const quizOptions = ref([]);
+        const quizAnswered = ref(false);
+        const quizSelected = ref('');
+
+        const parseLocalDate = value => {
+          const parts = value.split('-').map(Number);
+          return new Date(parts[0], parts[1] - 1, parts[2]);
+        };
+        const formatISO = date => {
+          const y = date.getFullYear();
+          const m = String(date.getMonth() + 1).padStart(2, '0');
+          const d = String(date.getDate()).padStart(2, '0');
+          return y + '-' + m + '-' + d;
+        };
+        const tripDays = computed(() => {
+          const start = parseLocalDate(trip.value.startDate);
+          const end = parseLocalDate(trip.value.endDate);
+          const result = [];
+          if (isNaN(start) || isNaN(end) || end < start) return result;
+          const cursor = new Date(start);
+          while (cursor <= end && result.length < 60) {
+            result.push({
+              date: formatISO(cursor),
+              day: cursor.getDate(),
+              weekday: new Intl.DateTimeFormat('zh-TW', { weekday: 'short' }).format(cursor)
+            });
+            cursor.setDate(cursor.getDate() + 1);
+          }
+          return result;
+        });
+        const selectedPlans = computed(() => plans.value.filter(p => p.date === selectedDate.value).sort((a, b) => a.time.localeCompare(b.time)));
+        const selectedDayName = computed(() => {
+          const index = tripDays.value.findIndex(d => d.date === selectedDate.value);
+          return index >= 0 ? 'DAY ' + (index + 1) + ' · ' + shortDate(selectedDate.value) : '';
+        });
+        const totalPlans = computed(() => plans.value.length);
+        const totalSpentTwd = computed(() => expenses.value.reduce((sum, item) => sum + Number(item.amount || 0) * Number(item.rate || 1), 0));
+        const remainingBudget = computed(() => Number(trip.value.budget || 0) - totalSpentTwd.value);
+        const budgetPercent = computed(() => Math.min(100, trip.value.budget ? (totalSpentTwd.value / trip.value.budget) * 100 : 0));
+        const mappedPlans = computed(() => plans.value.filter(p => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))));
+        const filteredExpenses = computed(() => expenseFilter.value === 'all' ? expenses.value : expenses.value.filter(e => e.category === expenseFilter.value));
+        const categoryTotals = computed(() => {
+          const colors = { '交通': '#8fc4b5', '住宿': '#f3c7b8', '美食': '#f6d57e', '購物': '#a9c9e5', '景點': '#c8b8dc', '其他': '#cad7d0' };
+          return expenseCategories.map(name => ({
+            name,
+            color: colors[name],
+            total: expenses.value.filter(e => e.category === name).reduce((sum, e) => sum + Number(e.amount || 0) * Number(e.rate || 1), 0)
+          })).filter(row => row.total > 0);
+        });
+        const expenseDonut = computed(() => {
+          if (!totalSpentTwd.value) return '#e7ebe7';
+          let cursor = 0;
+          const stops = categoryTotals.value.map(row => {
+            const start = cursor;
+            cursor += (row.total / totalSpentTwd.value) * 100;
+            return row.color + ' ' + start + '% ' + cursor + '%';
+          });
+          return 'conic-gradient(' + stops.join(',') + ')';
+        });
+        const filteredThaiPhrases = computed(() => thaiFilter.value === '全部'
+          ? thaiPhrases
+          : thaiPhrases.filter(phrase => phrase.category === thaiFilter.value));
+        const weatherForSelected = computed(() => weather.value[selectedDate.value] || { icon: '🌤️', label: '等待即時預報', temp: '--°' });
+
+        const showToast = message => {
+          toast.value = message;
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => toast.value = '', 2200);
+        };
+        const refreshIcons = () => nextTick(() => window.lucide && window.lucide.createIcons());
+        const saveLocal = () => localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          trip: trip.value,
+          plans: plans.value,
+          expenses: expenses.value,
+          learnedPhrases: learnedPhrases.value
+        }));
+
+        watch([trip, plans, expenses, learnedPhrases], saveLocal, { deep: true });
+        watch([activeTab, modal, selectedDate, expenseFilter, thaiFilter], refreshIcons);
+
+        function formatDateRange(start, end) {
+          if (!start || !end) return '';
+          const s = parseLocalDate(start);
+          const e = parseLocalDate(end);
+          return s.getFullYear() + ' · ' + (s.getMonth() + 1) + '/' + s.getDate() + ' — ' + (e.getMonth() + 1) + '/' + e.getDate();
+        }
+        function shortDate(value) {
+          if (!value) return '';
+          const d = parseLocalDate(value);
+          return (d.getMonth() + 1) + '/' + d.getDate();
+        }
+        function money(value) {
+          return 'NT$' + Math.round(Number(value || 0)).toLocaleString('zh-TW');
+        }
+        function formatNumber(value) {
+          return Number(value || 0).toLocaleString('zh-TW', { maximumFractionDigits: 2 });
+        }
+        function currencySymbol(currency) {
+          return { TWD: 'NT$', THB: '฿', JPY: '¥', KRW: '₩', USD: '$' }[currency] || currency + ' ';
+        }
+        function categoryStyle(category) {
+          const styles = {
+            '景點': { icon: '📍', bg: 'bg-[#e8e0ef]', pill: 'bg-[#eee8f4] text-[#715d86]' },
+            '美食': { icon: '🍜', bg: 'bg-[#fff1cf]', pill: 'bg-[#fff3d8] text-[#9b7320]' },
+            '購物': { icon: '🛍️', bg: 'bg-[#dfeaf4]', pill: 'bg-[#e7eff7] text-[#56718c]' },
+            '交通': { icon: '🚕', bg: 'bg-mint', pill: 'bg-mint text-sageDeep' },
+            '住宿': { icon: '🏨', bg: 'bg-[#f9e4dd]', pill: 'bg-[#f9e8e2] text-[#946556]' },
+            '放鬆': { icon: '🌿', bg: 'bg-[#e5efe2]', pill: 'bg-[#eaf3e7] text-[#63805a]' },
+            '服飾': { icon: '👗', bg: 'bg-[#f7e6ef]', pill: 'bg-[#f7e6ef] text-[#875b73]' },
+            '藥妝': { icon: '🧴', bg: 'bg-[#e8eef7]', pill: 'bg-[#e8eef7] text-[#586d8c]' },
+            '其他': { icon: '✦', bg: 'bg-[#ecefeb]', pill: 'bg-[#ecefeb] text-[#66706a]' }
+          };
+          return styles[category] || styles['其他'];
+        }
+        function transportIcon(value) {
+          return value === 'walk' ? 'footprints' : value === 'drive' ? 'car' : 'train-front';
+        }
+        function transportLabel(value) {
+          return value === 'walk' ? '步行' : value === 'drive' ? '汽車' : '大眾運輸';
+        }
+        function paymentLabel(value) {
+          return { cash: '現金', credit: '信用卡', mobile: '行動支付', debit: '簽帳卡' }[value] || value;
+        }
+        function haversine(a, b) {
+          if (![a.lat, a.lng, b.lat, b.lng].every(v => Number.isFinite(Number(v)))) return null;
+          const R = 6371;
+          const rad = deg => deg * Math.PI / 180;
+          const dLat = rad(Number(b.lat) - Number(a.lat));
+          const dLng = rad(Number(b.lng) - Number(a.lng));
+          const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(Number(a.lat))) * Math.cos(rad(Number(b.lat))) * Math.sin(dLng / 2) ** 2;
+          return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+        }
+        function estimateToPlan(plan, index) {
+          if (index === 0) return '第一站';
+          const previous = selectedPlans.value[index - 1];
+          const distance = haversine(previous, plan);
+          if (distance === null) return '開啟 Maps 查看';
+          const speed = plan.transport === 'walk' ? 4.5 : plan.transport === 'drive' ? 26 : 18;
+          const overhead = plan.transport === 'walk' ? 2 : plan.transport === 'drive' ? 8 : 12;
+          const routeFactor = plan.transport === 'walk' ? 1.22 : 1.35;
+          const minutes = Math.max(3, Math.round((distance * routeFactor / speed) * 60 + overhead));
+          return '約 ' + minutes + ' 分';
+        }
+        function openNavigation(plan, index) {
+          const previous = index > 0 ? selectedPlans.value[index - 1] : null;
+          const destination = plan.lat && plan.lng ? plan.lat + ',' + plan.lng : plan.place;
+          let url = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(destination || plan.title);
+          if (previous) {
+            const origin = previous.lat && previous.lng ? previous.lat + ',' + previous.lng : previous.place;
+            url += '&origin=' + encodeURIComponent(origin || previous.title);
+          }
+          url += '&travelmode=' + (plan.transport === 'walk' ? 'walking' : plan.transport === 'drive' ? 'driving' : 'transit');
+          window.open(url, '_blank', 'noopener');
+        }
+
+        function openPlanForm(plan) {
+          planForm.value = plan ? { ...plan } : {
+            id: '', date: selectedDate.value, time: '10:00', title: '', category: '景點',
+            place: '', note: '', transport: 'transit', lat: null, lng: null
+          };
+          modal.value = 'plan';
+        }
+        function savePlan() {
+          if (planForm.value.id) {
+            const index = plans.value.findIndex(p => p.id === planForm.value.id);
+            if (index >= 0) plans.value[index] = { ...planForm.value };
+          } else {
+            plans.value.push({ ...planForm.value, id: uid() });
+          }
+          selectedDate.value = planForm.value.date;
+          closeModal();
+          showToast('行程已儲存');
+        }
+        function deletePlan() {
+          plans.value = plans.value.filter(p => p.id !== planForm.value.id);
+          closeModal();
+          showToast('行程已刪除');
+        }
+
+        function openExpenseForm(expense) {
+          expenseForm.value = expense ? { ...expense } : {
+            id: '', title: '', amount: '', currency: 'THB', rate: exchangeDefaults.THB,
+            category: '美食', payment: 'cash', date: selectedDate.value || today()
+          };
+          modal.value = 'expense';
+        }
+        function setDefaultRate() {
+          expenseForm.value.rate = exchangeDefaults[expenseForm.value.currency] || 1;
+        }
+        function saveExpense() {
+          const clean = { ...expenseForm.value, amount: Number(expenseForm.value.amount), rate: Number(expenseForm.value.rate) };
+          if (clean.id) {
+            const index = expenses.value.findIndex(e => e.id === clean.id);
+            if (index >= 0) expenses.value[index] = clean;
+          } else {
+            clean.id = uid();
+            expenses.value.unshift(clean);
+          }
+          closeModal();
+          showToast('支出已儲存');
+        }
+        function deleteExpense() {
+          expenses.value = expenses.value.filter(e => e.id !== expenseForm.value.id);
+          closeModal();
+          showToast('支出已刪除');
+        }
+
+        function speakThai(phrase) {
+          if (!('speechSynthesis' in window)) {
+            showToast('這個瀏覽器不支援語音朗讀');
+            return;
+          }
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(phrase.thai);
+          utterance.lang = 'th-TH';
+          utterance.rate = 0.78;
+          utterance.pitch = 1;
+          const thaiVoice = window.speechSynthesis.getVoices().find(voice => voice.lang.toLowerCase().startsWith('th'));
+          if (thaiVoice) utterance.voice = thaiVoice;
+          window.speechSynthesis.speak(utterance);
+        }
+        function isLearned(id) {
+          return learnedPhrases.value.includes(id);
+        }
+        function toggleLearned(id) {
+          if (isLearned(id)) {
+            learnedPhrases.value = learnedPhrases.value.filter(item => item !== id);
+            showToast('已取消學會標記');
+          } else {
+            learnedPhrases.value.push(id);
+            showToast('เก่งมาก！已標記為學會');
+          }
+          refreshIcons();
+        }
+        function shuffled(items) {
+          return [...items].sort(() => Math.random() - 0.5);
+        }
+        function nextQuiz() {
+          const candidates = thaiPhrases.filter(phrase => phrase.id !== quizPhrase.value.id);
+          quizPhrase.value = candidates[Math.floor(Math.random() * candidates.length)] || thaiPhrases[0];
+          const wrong = shuffled(thaiPhrases.filter(phrase => phrase.id !== quizPhrase.value.id))
+            .slice(0, 2)
+            .map(phrase => phrase.chinese);
+          quizOptions.value = shuffled([quizPhrase.value.chinese, ...wrong]);
+          quizAnswered.value = false;
+          quizSelected.value = '';
+          refreshIcons();
+        }
+        function answerQuiz(option) {
+          if (quizAnswered.value) return;
+          quizSelected.value = option;
+          quizAnswered.value = true;
+          if (option === quizPhrase.value.chinese && !isLearned(quizPhrase.value.id)) {
+            learnedPhrases.value.push(quizPhrase.value.id);
+          }
+        }
+        function quizOptionClass(option) {
+          if (!quizAnswered.value) return 'bg-white border-line text-ink/65';
+          if (option === quizPhrase.value.chinese) return 'bg-mint border-sage text-sageDeep';
+          if (option === quizSelected.value) return 'bg-[#fbe8e1] border-[#f3c7b8] text-[#a66051]';
+          return 'bg-white border-line text-ink/35';
+        }
+
+        function openTripSettings() {
+          tripForm.value = { ...trip.value };
+          modal.value = 'trip';
+        }
+        function saveTrip() {
+          if (tripForm.value.endDate < tripForm.value.startDate) {
+            showToast('回程日不能早於出發日');
+            return;
+          }
+          trip.value = { ...tripForm.value, budget: Number(tripForm.value.budget) };
+          if (!tripDays.value.some(d => d.date === selectedDate.value)) selectedDate.value = trip.value.startDate;
+          closeModal();
+          fetchWeather();
+          showToast('旅程設定已更新');
+        }
+        function closeModal() {
+          modal.value = '';
+        }
+        function switchTab(value) {
+          activeTab.value = value;
+          if (value === 'map') nextTick(initMap);
+        }
+
+        async function fetchWeather() {
+          weatherLoading.value = true;
+          weatherMessage.value = '';
+          try {
+            const geoUrl = 'https://geocoding-api.open-meteo.com/v1/search?count=1&language=zh&format=json&name=' + encodeURIComponent(trip.value.city);
+            const geoRes = await fetch(geoUrl);
+            const geo = await geoRes.json();
+            if (!geo.results || !geo.results.length) throw new Error('找不到目的地');
+            const location = geo.results[0];
+            const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + location.latitude +
+              '&longitude=' + location.longitude +
+              '&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&start_date=' +
+              trip.value.startDate + '&end_date=' + trip.value.endDate;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error('日期尚未進入預報範圍');
+            const data = await res.json();
+            const result = {};
+            const weatherCodes = code => {
+              if (code === 0) return { icon: '☀️', label: '晴朗' };
+              if (code <= 3) return { icon: '🌤️', label: '多雲時晴' };
+              if (code <= 48) return { icon: '🌫️', label: '有霧' };
+              if (code <= 67) return { icon: '🌦️', label: '短暫雨' };
+              if (code <= 77) return { icon: '🌨️', label: '可能降雪' };
+              if (code <= 82) return { icon: '🌧️', label: '陣雨' };
+              return { icon: '⛈️', label: '雷雨' };
+            };
+            (data.daily.time || []).forEach((date, index) => {
+              const info = weatherCodes(data.daily.weather_code[index]);
+              result[date] = {
+                icon: info.icon,
+                label: info.label,
+                temp: Math.round(data.daily.temperature_2m_min[index]) + '°–' + Math.round(data.daily.temperature_2m_max[index]) + '°'
+              };
+            });
+            weather.value = result;
+            weatherMessage.value = '天氣資料來自 Open-Meteo，請於出發前再次確認。';
+          } catch (error) {
+            weatherMessage.value = '目前無法取得這段日期的天氣；通常會在出發前約 16 天開放預報。';
+          } finally {
+            weatherLoading.value = false;
+            refreshIcons();
+          }
+        }
+
+        function initMap() {
+          if (!window.L) {
+            showToast('地圖載入失敗，請確認網路連線');
+            return;
+          }
+          if (!map) {
+            map = L.map('trip-map', { zoomControl: false }).setView([13.7563, 100.5018], 11);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              maxZoom: 19,
+              attribution: '&copy; OpenStreetMap'
+            }).addTo(map);
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+            markerLayer = L.layerGroup().addTo(map);
+          }
+          markerLayer.clearLayers();
+          markerIndex.clear();
+          const bounds = [];
+          mappedPlans.value.forEach((plan, index) => {
+            const icon = L.divIcon({
+              className: 'custom-pin',
+              html: '<span>' + (index + 1) + '</span>',
+              iconSize: [34, 34],
+              iconAnchor: [17, 34]
+            });
+            const marker = L.marker([Number(plan.lat), Number(plan.lng)], { icon })
+              .bindPopup('<strong>' + escapeHtml(plan.title) + '</strong><br><small>' + escapeHtml(plan.place || '') + '</small>')
+              .addTo(markerLayer);
+            markerIndex.set(plan.id, marker);
+            bounds.push([Number(plan.lat), Number(plan.lng)]);
+          });
+          if (bounds.length) map.fitBounds(bounds, { padding: [34, 34], maxZoom: 14 });
+          setTimeout(() => map.invalidateSize(), 100);
+        }
+        function escapeHtml(value) {
+          return String(value || '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+        }
+        function focusMarker(plan) {
+          const marker = markerIndex.get(plan.id);
+          if (marker && map) {
+            map.setView(marker.getLatLng(), 15, { animate: true });
+            marker.openPopup();
+          }
+        }
+        async function geocodeMissingPlans() {
+          const missing = plans.value.filter(p => p.place && !(Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))));
+          if (!missing.length) {
+            showToast('所有地點都已有圖釘');
+            initMap();
+            return;
+          }
+          geocoding.value = true;
+          let found = 0;
+          for (const plan of missing) {
+            try {
+              const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(plan.place + ', ' + trip.value.city);
+              const res = await fetch(url, { headers: { 'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8' } });
+              const data = await res.json();
+              if (data[0]) {
+                plan.lat = Number(data[0].lat);
+                plan.lng = Number(data[0].lon);
+                found++;
+              }
+            } catch (error) {}
+            await new Promise(resolve => setTimeout(resolve, 450));
+          }
+          geocoding.value = false;
+          initMap();
+          showToast(found ? '已新增 ' + found + ' 個地圖圖釘' : '找不到地點，請輸入更完整的地址');
+          refreshIcons();
+        }
+
+        function exportData() {
+          const data = JSON.stringify({ trip: trip.value, plans: plans.value, expenses: expenses.value, learnedPhrases: learnedPhrases.value }, null, 2);
+          const blob = new Blob([data], { type: 'application/json' });
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(blob);
+          link.download = 'travel-journal-backup.json';
+          link.click();
+          URL.revokeObjectURL(link.href);
+          showToast('備份檔已下載');
+        }
+        async function importData(event) {
+          const file = event.target.files[0];
+          if (!file) return;
+          try {
+            const data = JSON.parse(await file.text());
+            if (!data.trip || !Array.isArray(data.plans) || !Array.isArray(data.expenses)) throw new Error();
+            trip.value = data.trip;
+            plans.value = data.plans;
+            expenses.value = data.expenses;
+            learnedPhrases.value = Array.isArray(data.learnedPhrases) ? data.learnedPhrases : [];
+            selectedDate.value = trip.value.startDate;
+            tripForm.value = { ...trip.value };
+            showToast('備份已匯入');
+          } catch (error) {
+            showToast('備份檔格式不正確');
+          }
+          event.target.value = '';
+        }
+
+        onMounted(() => {
+          refreshIcons();
+          fetchWeather();
+          nextQuiz();
+        });
+
+        return {
+          trip, plans, expenses, learnedPhrases, activeTab, selectedDate, modal, toast,
+          tabs, planCategories, expenseCategories, currencies,
+          thaiCategories, thaiPhrases, thaiFilter, filteredThaiPhrases,
+          quizPhrase, quizOptions, quizAnswered, quizSelected,
+          planForm, expenseForm, tripForm,
+          tripDays, selectedPlans, selectedDayName, totalPlans, totalSpentTwd,
+          remainingBudget, budgetPercent, mappedPlans, filteredExpenses, categoryTotals,
+          expenseDonut, weatherForSelected, weatherLoading, weatherMessage, expenseFilter, geocoding,
+          formatDateRange, shortDate, money, formatNumber, currencySymbol, categoryStyle,
+          transportIcon, transportLabel, paymentLabel, estimateToPlan, openNavigation,
+          openPlanForm, savePlan, deletePlan, openExpenseForm, setDefaultRate,
+          saveExpense, deleteExpense, speakThai, isLearned, toggleLearned,
+          nextQuiz, answerQuiz, quizOptionClass,
+          openTripSettings, saveTrip, closeModal, switchTab,
+          fetchWeather, geocodeMissingPlans, focusMarker, exportData, importData
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>
